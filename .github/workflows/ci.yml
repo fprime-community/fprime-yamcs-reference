@@ -34,8 +34,54 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
-    name: "Build and Integration Tests"
+  build:
+    name: "Build"
+    runs-on: ubuntu-22.04
+    steps:
+      - name: "Setup output-cleaner"
+        uses: nasa/fprime-actions/output-cleaner@devel
+      - name: "Checkout project"
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: "Overlay requested F´ revision"
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.fprime_repository }}
+          ref: ${{ inputs.fprime_ref }}
+          path: lib/fprime
+          submodules: true
+          fetch-depth: 0
+          filter: blob:none
+      - name: "Setup F´ toolchain"
+        uses: nasa/fprime-actions/setup@devel
+        with:
+          location: lib/fprime
+          ccache: ${{ github.event_name != 'workflow_dispatch' }}
+      - name: "Install project requirements"
+        run: |
+          pip install -r requirements.txt
+          if [ -f overrides.txt ]; then pip install -r overrides.txt; fi
+        shell: bash
+      - name: "Generate build cache"
+        working-directory: FprimeYamcsReference/YamcsDeployment
+        run: fprime-util generate 2>&1 | output-cleaner
+        shell: bash
+      - name: "Build"
+        working-directory: FprimeYamcsReference/YamcsDeployment
+        run: fprime-util build -j8 2>&1 | output-cleaner
+        shell: bash
+      - name: "Upload build artifacts"
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts
+          path: build-artifacts
+          retention-days: 1
+
+  integration-tests:
+    name: "Integration Tests"
+    needs: build
     runs-on: ubuntu-22.04
     steps:
       - name: "Setup output-cleaner"
@@ -79,14 +125,14 @@ jobs:
           else
             echo "No nasa/fprime-gds pr-${PR_NUMBER} branch (HTTP ${code}); keeping the pinned version"
           fi
-      - name: "Generate build cache"
-        working-directory: FprimeYamcsReference/YamcsDeployment
-        run: fprime-util generate 2>&1 | output-cleaner
-        shell: bash
-      - name: "Build"
-        working-directory: FprimeYamcsReference/YamcsDeployment
-        run: fprime-util build -j8 2>&1 | output-cleaner
-        shell: bash
+      - name: "Download build artifacts"
+        uses: actions/download-artifact@v4
+        with:
+          name: build-artifacts
+          path: build-artifacts
+      # Artifacts do not preserve the executable bit
+      - name: "Make deployment executable"
+        run: chmod +x ./build-artifacts/Linux/FprimeYamcsReference_YamcsDeployment/bin/FprimeYamcsReference_YamcsDeployment
       - name: "Setup Java 17 for YAMCS"
         uses: actions/setup-java@v4
         with:
