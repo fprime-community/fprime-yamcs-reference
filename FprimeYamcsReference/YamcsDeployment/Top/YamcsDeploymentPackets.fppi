@@ -194,5 +194,7 @@ telemetry packets YamcsDeploymentPackets {
   CdhCore.tlmSend.SectionEnabled 
   CdhCore.tlmSend.GroupConfigs 
   DataProducts.dpBufferAccumulator.BA_NumQueuedBuffers
+  DataProducts.dpBufferAccumulator.BA_NumOutstandingBuffers
+  DataProducts.dpBufferAccumulator.BA_DrainLimit
   cmdSeq.CS_CurrentSequence
 }
